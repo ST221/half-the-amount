@@ -100,7 +100,7 @@ def ways(a, coins, few):
         i = room
         top = w
     else:
-        top = min(m, w)
+        top = min(m, w) or 1                       # without an odd coin the one place still holds a 1
     while True:
         # what is left of the round; d is a here
         if i < m:
