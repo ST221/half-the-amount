@@ -25,13 +25,21 @@ FACTORIAL = [1]
 for i in range(1, 101):
     FACTORIAL.append(FACTORIAL[-1] * i)
 LOW = lanes(64, (1 << 34) - 1, 224000)
+WIDE = lanes(64, (1 << 35) - 1, 224000)
 
 
 def less(x, w):
-    """The same numbers modulo P in places of w bits, 40 or 64, each below 2 ** 31 or 2 ** 34."""
+    """The same numbers modulo P in places of w bits, 40 or 64, each below 2 ** 31 or 2 ** 34.
+
+    For a place v let h = v >> 30 and q = h * 17592 >> 14. As 17592 / 2 ** 14 * P < 2 ** 30, q * P <= h * 2 ** 30 <= v: no place
+    borrows from the next. As q > h * 17592 / 2 ** 14 - 1 and v < (h + 1) * 2 ** 30, less than v * 1.06e-5 + 2 ** 30 + P is left.
+    40 bits: h has 10 bits, h * 17592 25, q 11 (at most 1098): products stay apart, and over all h at most 2081638538 < 2 ** 31 is left.
+    64 bits: h has 34 bits, h * 17592 49, q 35, not 34, for v from about 2 ** 63.9 on. The first turn leaves less than
+    1.95e14 + 2.1e9, the second less than 4.2e9 < 2 ** 34.
+    """
     if w == 40:
         return x - ((x & OVER) * 17592 >> 44 & QUOT) * P
-    x -= ((x >> 30 & LOW) * 17592 >> 14 & LOW) * P
+    x -= ((x >> 30 & LOW) * 17592 >> 14 & WIDE) * P
     return x - ((x >> 30 & LOW) * 17592 >> 14 & LOW) * P
 
 
@@ -59,7 +67,16 @@ def ways(a, coins, few):
     odd = [c for c in coins if c & 1]
     rest = [c for c in coins if not c & 1]
     m = len(odd)
-    # the first round: m different odd numbers have at most 23 (m = 9), 722 (15), 456358 (25) subsets of one sum
+    # Every place stays below 2 ** top, and top never passes w:
+    # - A factor 1 + x^c adds to each place another one, so it at most doubles the bound: top + 1. Only w - top are taken at a time.
+    # - The first round starts with different odd numbers, a place counts their subsets of one sum. Among n different positive
+    #   numbers no sum has more subsets than the middle one of 1, 2, ..., n (Stanley 1980): 14 for n = 8, 23 for 9, 221 for 13,
+    #   722 for 15, so 8, 9, 13, 15 factors fit 4, 5, 8, 10 bits. Later rounds may hold a coin twice; there each factor counts.
+    # - look() reads the bound off the places themselves; less() leaves 31 or 34 bits; cutting places out changes no value.
+    # - Right shifts drop what lies beyond the power 0, left shifts happen only while d stays within a: a number never has more than
+    #   a + 1 places in all its parts, at first of w bits (up to 8 for a < 3000, 10 else); every step that doubles w halves the
+    #   places. So 24,000 or 100,010 bits are the most a mask must cover (from w = 80 on, at most 101 * 80).
+    # - w = 640 is not reached: at w = 320 a is at most 25, and at w = 640 it would be at most 12, where the plain table always ends.
     top = 0
     x = 1
     d = i = 0
@@ -182,9 +199,12 @@ def ways(a, coins, few):
             odd += rest
             if w == full and not worn:
                 top = look((x,), w)
-            # the lists that pay at most a: fewer than the volume of the simplex that holds their unit cubes
+            # A plain table ends it if no place can run over. A place then holds at most 2 ** top - 1 times the number V of lists
+            # of coins that pay at most a. Each list is a point of whole numbers; the unit cubes on these points lie in the simplex
+            # of all t >= 0 with sum(c * t) <= a + sum(c), so V <= (a + sum) ** m / (m! * prod). V <= 2 ** (w - top) is enough.
+            # With no coin left nothing is added any more, however full the places are.
             m = len(odd)
-            if (a + sum(odd)) ** m >> w - top < FACTORIAL[m] * prod(odd):
+            if not m or (a + sum(odd)) ** m >> w - top < FACTORIAL[m] * prod(odd):
                 if d < a:
                     x <<= (a - d) * w
                 for c in odd:
