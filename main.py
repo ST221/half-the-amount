@@ -190,11 +190,11 @@ def ways(a, coins, few):
                 x &= EVEN[w]
                 w += w
         a = h
-        odd = [c for c in odd if c <= a]
+        if odd and max(odd) > a:
+            odd = [c for c in odd if c <= a]
         if rest:
-            rest = [c >> 1 for c in rest]
-            odd += [c for c in rest if c & 1]
-            rest = [c for c in rest if not c & 1]
+            odd += [c >> 1 for c in rest if c & 2]
+            rest = [c >> 1 for c in rest if not c & 2]
         if a <= END and n == 1:
             odd += rest
             if w == full and not worn:
@@ -239,8 +239,13 @@ def main():
             out = []
             for i in range(1, 2 * int(lines[0]), 2):
                 a = int(lines[i].split()[1])
-                coins = [c for c in map(int, lines[i + 1].split()) if c <= a]
-                out.append(ways(a, coins, a < 3000 and len(coins) < 40) % P if coins else 0)
+                coins = list(map(int, lines[i + 1].split()))
+                if coins[-1] > a:                  # the coins of a case stand in increasing order
+                    coins = [c for c in coins if c <= a]
+                k = len(coins)
+                # Places up to 64 bits are the quicker way up to about 2 ** 50 counts. Many small coins and a large amount give more:
+                # then 40 bits with remainders. The middle coin tells well enough, and either way is right for every case.
+                out.append(ways(a, coins, a < 3000 and k < 40 and a * k < 500 * coins[k >> 1]) % P if k else 0)
             with open(target + '/' + name[:-3] + '.out', 'w') as f:
                 f.write('\n'.join(map(str, out)) + '\n')
 
